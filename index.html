@@ -1,0 +1,841 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Send &amp; Spend — Nate &amp; Ollie Ledger</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/firebase/10.12.2/firebase-app-compat.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/firebase/10.12.2/firebase-database-compat.min.js"></script>
+<style>
+  body { margin:0; padding:24px; background:#EDEAE2; font-family: Inter, sans-serif; }
+  @import url('https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;700&family=IBM+Plex+Mono:wght@400;500;600&family=Inter:wght@400;500;600&display=swap');
+
+  .cft * { box-sizing: border-box; }
+  .cft {
+    --chalk: #F6F4EE;
+    --rock: #23262B;
+    --slate: #6B7178;
+    --line: #DEDAD0;
+    --carabiner: #D9711F;
+    --carabiner-dark: #A2530F;
+    --rope: #1F6B63;
+    --rope-dark: #134842;
+    --hold-in: #2E7D46;
+    --hold-in-bg: #E4F1E6;
+    --hold-out: #B5402F;
+    --hold-out-bg: #F7E6E1;
+    font-family: 'Inter', sans-serif;
+    color: var(--rock);
+    background: var(--chalk);
+    border-radius: 16px;
+    padding: 0;
+    max-width: 900px;
+    margin: 0 auto;
+    border: 1px solid var(--line);
+    overflow: hidden;
+  }
+</style>
+</head>
+<body>
+
+<div class="cft">
+
+
+  <div style="background: var(--rock); padding: 28px 32px 24px; position: relative; overflow: hidden;">
+    <div style="position:absolute; top:0; right:0; width:220px; height:220px; opacity:0.08;">
+      <svg viewBox="0 0 200 200" width="220" height="220"><path d="M10 190 L45 120 L70 150 L100 60 L130 110 L160 40 L190 190 Z" fill="none" stroke="#F6F4EE" stroke-width="3"/></svg>
+    </div>
+    <div style="display:flex; align-items:baseline; gap:10px; flex-wrap:wrap;">
+      <h1 style="font-family:'Space Grotesk',sans-serif; font-weight:700; font-size:26px; color:var(--chalk); margin:0;">Send &amp; Spend</h1>
+      <span style="font-family:'IBM Plex Mono',monospace; font-size:12px; color:var(--carabiner); letter-spacing:0.5px;">the Nate &amp; Ollie ledger</span>
+    </div>
+    <p style="color:#A9AEB4; font-size:13px; margin:8px 0 0; max-width:520px;">Nate and the resident crag legend Ollie, tracking who's owed what. The balance updates the moment you log an entry.</p>
+    <div id="cft-room-badge" style="display:none; align-items:center; gap:10px; margin-top:14px;">
+      <span style="font-family:'IBM Plex Mono',monospace; font-size:11px; color:#A9AEB4;">Room <span id="cft-room-label" style="color:var(--carabiner);"></span></span>
+      <button id="cft-leave-room" style="font-family:'IBM Plex Mono',monospace; font-size:11px; color:#A9AEB4; background:none; border:none; text-decoration:underline; cursor:pointer; padding:0;">Leave room</button>
+    </div>
+  </div>
+
+  <div id="cft-gate" style="padding:32px;">
+    <div style="max-width:340px; margin:0 auto;">
+      <div id="cft-setup-banner" style="display:none; background:var(--hold-out-bg); border:1px solid var(--hold-out); border-radius:10px; padding:12px 14px; margin-bottom:18px; font-size:12px; color:var(--hold-out);">
+        This site's database isn't connected yet. Open the HTML file and fill in the Firebase config near the top of the &lt;script&gt; section — see the comment there for the 4 setup steps.
+      </div>
+      <p style="font-size:12px; color:var(--slate); text-align:center; margin:0 0 18px;">Anyone with the same room number and password sees and edits the same ledger.</p>
+
+      <div style="display:flex; gap:8px; margin-bottom:18px;">
+        <button id="gate-tab-create" class="cft-tab" style="flex:1;">Create a room</button>
+        <button id="gate-tab-join" class="cft-tab" style="flex:1;">Join a room</button>
+      </div>
+
+      <div id="gate-view-create">
+        <div style="margin-bottom:12px;">
+          <label class="cft-label">Room number</label>
+          <div style="display:flex; gap:8px;">
+            <input type="text" inputmode="numeric" id="create-room" class="cft-input" placeholder="e.g. 4127">
+            <button type="button" id="create-generate" style="font-size:11px; color:var(--slate); background:var(--chalk); border:1px solid var(--line); border-radius:7px; padding:0 12px; cursor:pointer; white-space:nowrap;">Generate</button>
+          </div>
+        </div>
+        <div style="margin-bottom:12px;">
+          <label class="cft-label">Set a password</label>
+          <input type="password" id="create-password" class="cft-input" placeholder="Choose a password">
+        </div>
+        <div style="margin-bottom:6px;">
+          <label class="cft-label">Confirm password</label>
+          <input type="password" id="create-password-confirm" class="cft-input" placeholder="Type it again">
+        </div>
+        <div id="create-error" style="font-size:12px; color:var(--hold-out); min-height:16px; margin:6px 0 10px;"></div>
+        <button id="create-submit" class="cft-btn" style="width:100%; background:var(--rock); color:var(--chalk); border-color:var(--rock); padding:10px 0; font-size:13px;">Create room</button>
+        <p style="font-size:11px; color:var(--slate); text-align:center; margin:12px 0 0;">Share this room number and password with whoever else should have access.</p>
+      </div>
+
+      <div id="gate-view-join" style="display:none;">
+        <div style="margin-bottom:12px;">
+          <label class="cft-label">Room number</label>
+          <input type="text" inputmode="numeric" id="gate-room" class="cft-input" placeholder="e.g. 4127">
+        </div>
+        <div style="margin-bottom:6px;">
+          <label class="cft-label">Password</label>
+          <input type="password" id="gate-password" class="cft-input" placeholder="Room password">
+        </div>
+        <div id="cft-gate-error" style="font-size:12px; color:var(--hold-out); min-height:16px; margin:6px 0 10px;"></div>
+        <button id="gate-submit" class="cft-btn" style="width:100%; background:var(--rock); color:var(--chalk); border-color:var(--rock); padding:10px 0; font-size:13px;">Enter room</button>
+        <p style="font-size:11px; color:var(--slate); text-align:center; margin:12px 0 0;">Ask whoever set up the room for its number and password.</p>
+      </div>
+    </div>
+  </div>
+
+  <div id="cft-app" style="display:none;">
+
+  <div id="cft-stats" style="display:grid; grid-template-columns:repeat(3,1fr); gap:1px; background:var(--line); border-bottom:1px solid var(--line);"></div>
+
+  <div style="padding: 24px 32px 8px;">
+    <div style="display:flex; gap:8px; margin-bottom:20px;">
+      <button id="cft-tab-log" class="cft-tab" style="flex:1;">Ledger</button>
+      <button id="cft-tab-payment" class="cft-tab" style="flex:1;">Payment</button>
+      <button id="cft-tab-summary" class="cft-tab" style="flex:1;">Summary</button>
+    </div>
+
+    <div id="cft-view-log">
+      <div id="cft-form" style="background:#fff; border:1px solid var(--line); border-radius:12px; padding:16px; margin-bottom:20px;">
+        <div style="display:grid; grid-template-columns: 1fr 1fr; gap:10px 12px;">
+          <div>
+            <label class="cft-label">Date</label>
+            <input type="date" id="f-date" class="cft-input">
+          </div>
+          <div style="position:relative;">
+            <label class="cft-label">Amount ($)</label>
+            <div style="position:relative;">
+              <input type="text" inputmode="decimal" id="f-amount" class="cft-input" placeholder="0.00 or 12+8.5" style="padding-right:34px;">
+              <button type="button" id="f-calc-btn" class="cft-calc-toggle" aria-label="Open calculator">
+                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="4" y="2" width="16" height="20" rx="2"/><line x1="8" y1="6" x2="16" y2="6"/><line x1="8" y1="11" x2="8" y2="11.01"/><line x1="12" y1="11" x2="12" y2="11.01"/><line x1="16" y1="11" x2="16" y2="11.01"/><line x1="8" y1="15" x2="8" y2="15.01"/><line x1="12" y1="15" x2="12" y2="15.01"/><line x1="16" y1="15" x2="16" y2="15.01"/><line x1="8" y1="19" x2="8" y2="19.01"/><line x1="12" y1="19" x2="12" y2="19.01"/></svg>
+              </button>
+              <div id="f-calc-pop" class="cft-calc-pop"></div>
+            </div>
+            <div id="f-amount-preview" class="cft-calc-preview"></div>
+          </div>
+          <div style="grid-column: 1 / -1;">
+            <label class="cft-label">Description</label>
+            <input type="text" id="f-desc" class="cft-input" placeholder="e.g. Regional comp entry fee">
+          </div>
+          <div style="grid-column: 1 / -1;">
+            <label class="cft-label">Category</label>
+            <select id="f-category" class="cft-input">
+              <option>Climbing</option>
+              <option>Allowance</option>
+              <option>Gear</option>
+              <option>Competition</option>
+              <option>Prize</option>
+              <option>Travel</option>
+              <option>Food</option>
+              <option>School</option>
+              <option>Other</option>
+            </select>
+          </div>
+          <div style="grid-column: 1 / -1; display:flex; gap:10px; margin-top:4px;">
+            <button id="f-nate" class="cft-btn" style="flex:1; background:var(--hold-out-bg); color:var(--hold-out); border-color:var(--hold-out);">Owed to Nate</button>
+            <button id="f-ollie" class="cft-btn" style="flex:1; background:var(--hold-in-bg); color:var(--hold-in); border-color:var(--hold-in);">Owed to Ollie</button>
+          </div>
+        </div>
+      </div>
+
+      <div style="display:flex; align-items:center; justify-content:space-between; margin-bottom:8px;">
+        <span style="font-family:'IBM Plex Mono',monospace; font-size:11px; color:var(--slate); text-transform:uppercase; letter-spacing:0.5px;">Route log</span>
+        <button id="cft-clear" style="font-size:11px; color:var(--slate); background:none; border:none; cursor:pointer; text-decoration:underline;">Clear all data</button>
+      </div>
+      <div id="cft-rows" style="border:1px solid var(--line); border-radius:12px; overflow:hidden;"></div>
+      <div id="cft-empty" style="display:none; text-align:center; padding:32px 16px; color:var(--slate); font-size:13px;">No entries yet. Log the first send above.</div>
+    </div>
+
+    <div id="cft-view-payment" style="display:none;">
+      <div style="background:#fff; border:1px solid var(--line); border-radius:12px; padding:20px; margin-bottom:20px;">
+        <div style="font-family:'IBM Plex Mono',monospace; font-size:11px; color:var(--slate); text-transform:uppercase; letter-spacing:0.5px; margin-bottom:14px;">Log a payment</div>
+        <div style="display:grid; grid-template-columns: 1fr 1fr; gap:10px 12px;">
+          <div>
+            <label class="cft-label">Paying down</label>
+            <select id="p-target" class="cft-input">
+              <option value="nate">Owed to Nate</option>
+              <option value="ollie">Owed to Ollie</option>
+            </select>
+          </div>
+          <div style="position:relative;">
+            <label class="cft-label">Amount ($)</label>
+            <div style="display:flex; gap:8px;">
+              <div style="position:relative; flex:1;">
+                <input type="text" inputmode="decimal" id="p-amount" class="cft-input" placeholder="0.00 or 12+8.5" style="padding-right:34px;">
+                <button type="button" id="p-calc-btn" class="cft-calc-toggle" aria-label="Open calculator">
+                  <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="4" y="2" width="16" height="20" rx="2"/><line x1="8" y1="6" x2="16" y2="6"/><line x1="8" y1="11" x2="8" y2="11.01"/><line x1="12" y1="11" x2="12" y2="11.01"/><line x1="16" y1="11" x2="16" y2="11.01"/><line x1="8" y1="15" x2="8" y2="15.01"/><line x1="12" y1="15" x2="12" y2="15.01"/><line x1="16" y1="15" x2="16" y2="15.01"/><line x1="8" y1="19" x2="8" y2="19.01"/><line x1="12" y1="19" x2="12" y2="19.01"/></svg>
+                </button>
+                <div id="p-calc-pop" class="cft-calc-pop"></div>
+              </div>
+              <button id="p-full" style="font-size:11px; color:var(--slate); background:none; border:none; cursor:pointer; text-decoration:underline; white-space:nowrap;">Pay in full</button>
+            </div>
+            <div id="p-amount-preview" class="cft-calc-preview"></div>
+          </div>
+        </div>
+        <div id="cft-settle-note" style="font-size:12px; color:var(--slate); margin:12px 0 16px;"></div>
+        <button id="p-submit" class="cft-btn" style="width:100%; background:var(--rock); color:var(--chalk); border-color:var(--rock); padding:10px 0; font-size:13px;">Record payment</button>
+      </div>
+
+      <div style="font-family:'IBM Plex Mono',monospace; font-size:11px; color:var(--slate); text-transform:uppercase; letter-spacing:0.5px; margin-bottom:8px;">Payment history</div>
+      <div id="cft-payment-rows" style="border:1px solid var(--line); border-radius:12px; overflow:hidden;"></div>
+      <div id="cft-payment-empty" style="display:none; text-align:center; padding:32px 16px; color:var(--slate); font-size:13px;">No payments logged yet.</div>
+    </div>
+
+    <div id="cft-view-summary" style="display:none;">
+      <div style="margin-bottom:20px;">
+        <div style="font-family:'IBM Plex Mono',monospace; font-size:11px; color:var(--slate); text-transform:uppercase; letter-spacing:0.5px; margin-bottom:10px;">Owed by category</div>
+        <div id="cft-by-category"></div>
+      </div>
+    </div>
+  </div>
+
+  <div style="padding: 6px 32px 22px; font-size:11px; color:var(--slate); font-family:'IBM Plex Mono',monospace;">Saved automatically · visible to everyone in this room</div>
+  </div>
+</div>
+
+<style>
+  .cft-tab {
+    font-family: 'Space Grotesk', sans-serif;
+    font-weight: 500;
+    font-size: 13px;
+    padding: 9px 0;
+    border: 1px solid var(--line);
+    background: #fff;
+    color: var(--slate);
+    border-radius: 8px;
+    cursor: pointer;
+  }
+  .cft-tab.active { background: var(--rock); color: var(--chalk); border-color: var(--rock); }
+  .cft-label {
+    display:block; font-size:11px; color:var(--slate); margin-bottom:4px; font-family:'IBM Plex Mono',monospace;
+  }
+  .cft-input {
+    width:100%; font-family:'Inter',sans-serif; font-size:13px; padding:8px 10px;
+    border:1px solid var(--line); border-radius:7px; background:var(--chalk); color:var(--rock);
+  }
+  .cft-input:focus { outline:none; border-color: var(--carabiner); }
+  .cft-btn {
+    font-family:'Space Grotesk',sans-serif; font-weight:500; font-size:13px; padding:9px 0;
+    border:1px solid; border-radius:7px; cursor:pointer;
+  }
+  .cft-btn:active { transform: scale(0.98); }
+  .cft-calc-toggle {
+    position:absolute; right:5px; top:50%; transform:translateY(-50%);
+    width:24px; height:24px; display:flex; align-items:center; justify-content:center;
+    border:none; background:none; color:var(--slate); cursor:pointer; border-radius:5px;
+  }
+  .cft-calc-toggle:hover { background:var(--line); color:var(--rock); }
+  .cft-calc-preview {
+    font-family:'IBM Plex Mono',monospace; font-size:11px; color:var(--rope-dark);
+    min-height:15px; margin-top:4px;
+  }
+  .cft-calc-pop {
+    display:none; position:absolute; top:calc(100% + 6px); right:0; z-index:20;
+    background:#fff; border:1px solid var(--line); border-radius:10px;
+    box-shadow: 0 8px 24px rgba(0,0,0,0.12); padding:8px; width:196px;
+  }
+  .cft-calc-pop.open { display:block; }
+  .cft-calc-grid { display:grid; grid-template-columns:repeat(4,1fr); gap:6px; }
+  .cft-calc-key {
+    font-family:'IBM Plex Mono',monospace; font-size:14px; font-weight:500;
+    border:1px solid var(--line); background:var(--chalk); color:var(--rock);
+    border-radius:7px; padding:9px 0; cursor:pointer;
+  }
+  .cft-calc-key:active { transform: scale(0.95); }
+  .cft-calc-key.op { color:var(--carabiner-dark); background:#fff; }
+  .cft-calc-key.eq { background:var(--rock); color:var(--chalk); border-color:var(--rock); grid-column: span 2; }
+  .cft-calc-key.clear { color:var(--hold-out); }
+</style>
+
+<script>
+(function() {
+  // ====== FIREBASE SETUP (required for multi-device / multi-person access) ======
+  // 1. Go to https://console.firebase.google.com, create a free project.
+  // 2. In the project, add a "Web app" (the </> icon) — it will show you a config object.
+  // 3. In the left sidebar, go to Build > Realtime Database > Create Database (start in test mode).
+  // 4. Paste your config values below, replacing the placeholders.
+  const firebaseConfig = {
+    apiKey: "YOUR_API_KEY",
+    authDomain: "YOUR_PROJECT.firebaseapp.com",
+    databaseURL: "https://YOUR_PROJECT-default-rtdb.firebaseio.com",
+    projectId: "YOUR_PROJECT",
+    storageBucket: "YOUR_PROJECT.appspot.com",
+    messagingSenderId: "YOUR_SENDER_ID",
+    appId: "YOUR_APP_ID"
+  };
+  const firebaseConfigured = firebaseConfig.apiKey && firebaseConfig.apiKey.indexOf('YOUR_') !== 0;
+
+  let db = null;
+  if (firebaseConfigured) {
+    try {
+      firebase.initializeApp(firebaseConfig);
+      db = firebase.database();
+    } catch (e) {
+      console.error('Firebase init failed', e);
+    }
+  }
+
+  async function dbGet(key) {
+    if (!db) throw new Error('Firebase not configured');
+    const snap = await db.ref(key).once('value');
+    return snap.exists() ? snap.val() : null;
+  }
+  async function dbSet(key, value) {
+    if (!db) throw new Error('Firebase not configured');
+    await db.ref(key).set(value);
+  }
+  async function dbDelete(key) {
+    if (!db) throw new Error('Firebase not configured');
+    await db.ref(key).remove();
+  }
+  // ====== END FIREBASE SETUP ======
+
+  let STORAGE_KEY = null;
+  let currentRoom = null;
+  const root = document.currentScript.previousElementSibling.parentElement || document;
+
+  let transactions = [];
+  let currentView = 'log';
+
+  const $ = (id) => document.getElementById(id);
+  const fmt = (n) => '$' + Math.abs(n).toLocaleString(undefined, {minimumFractionDigits:2, maximumFractionDigits:2});
+  const todayStr = () => new Date().toISOString().slice(0,10);
+
+  function evalExpr(raw) {
+    if (raw === null || raw === undefined) return NaN;
+    const s = String(raw).trim();
+    if (s === '') return NaN;
+    if (!/^[0-9+\-*/(). ]+$/.test(s)) return NaN;
+    try {
+      const val = Function('"use strict"; return (' + s + ')')();
+      return typeof val === 'number' && isFinite(val) ? val : NaN;
+    } catch (e) {
+      return NaN;
+    }
+  }
+
+  function setupCalculator(inputId, previewId) {
+    const input = $(inputId);
+    const previewEl = $(previewId);
+
+    input.addEventListener('input', () => {
+      const raw = input.value;
+      const hasOperator = /[+\-*/]/.test(raw.replace(/^-/, ''));
+      const val = evalExpr(raw);
+      if (hasOperator && !isNaN(val)) {
+        previewEl.textContent = '= $' + val.toLocaleString(undefined, {minimumFractionDigits:2, maximumFractionDigits:2});
+      } else {
+        previewEl.textContent = '';
+      }
+    });
+  }
+
+  function buildCalcPopover(popId, inputId, previewId) {
+    const keys = [
+      ['C','clear'], ['⌫','clear'], ['(','op'], [')','op'],
+      ['7',''], ['8',''], ['9',''], ['÷','op'],
+      ['4',''], ['5',''], ['6',''], ['×','op'],
+      ['1',''], ['2',''], ['3',''], ['−','op'],
+      ['0',''], ['.',''], ['=','eq']
+    ];
+    const pop = $(popId);
+    pop.innerHTML = '<div class="cft-calc-grid">' + keys.map(([label, cls]) =>
+      `<button type="button" class="cft-calc-key ${cls}" data-key="${label}">${label}</button>`
+    ).join('') + '</div>';
+
+    pop.querySelectorAll('.cft-calc-key').forEach(btn => {
+      btn.addEventListener('click', () => {
+        const input = $(inputId);
+        const key = btn.dataset.key;
+        if (key === 'C') {
+          input.value = '';
+        } else if (key === '⌫') {
+          input.value = input.value.slice(0, -1);
+        } else if (key === '=') {
+          const val = evalExpr(input.value);
+          input.value = isNaN(val) ? '' : (Math.round(val * 100) / 100).toString();
+          $(popId).classList.remove('open');
+        } else {
+          const map = { '÷': '/', '×': '*', '−': '-' };
+          input.value += map[key] || key;
+        }
+        input.dispatchEvent(new Event('input'));
+        input.focus();
+      });
+    });
+  }
+
+  function wireCalcToggle(btnId, popId, otherPopId) {
+    $(btnId).addEventListener('click', (e) => {
+      e.stopPropagation();
+      const willOpen = !$(popId).classList.contains('open');
+      $(popId).classList.remove('open');
+      $(otherPopId).classList.remove('open');
+      if (willOpen) $(popId).classList.add('open');
+    });
+  }
+
+  document.addEventListener('click', (e) => {
+    if (!e.target.closest('.cft-calc-pop') && !e.target.closest('.cft-calc-toggle')) {
+      const fp = document.getElementById('f-calc-pop');
+      const pp = document.getElementById('p-calc-pop');
+      if (fp) fp.classList.remove('open');
+      if (pp) pp.classList.remove('open');
+    }
+  });
+
+  function normalize(list) {
+    if (!Array.isArray(list)) return [];
+    return list
+      .map(t => {
+        const amount = Number(t.amount);
+        const owedTo = (t.owedTo || '').toLowerCase() === 'ollie' ? 'ollie' : 'nate';
+        const type = t.type === 'payment' ? 'payment' : 'charge';
+        if (!isFinite(amount) || amount <= 0) return null;
+        return {
+          id: t.id || (Date.now() + '-' + Math.random().toString(36).slice(2,7)),
+          date: t.date || todayStr(),
+          desc: t.desc || (type === 'payment' ? 'Payment' : 'Entry'),
+          category: t.category || (type === 'payment' ? 'Payment' : 'Other'),
+          amount: Math.round(amount * 100) / 100,
+          owedTo,
+          type
+        };
+      })
+      .filter(Boolean);
+  }
+
+  async function load() {
+    try {
+      const val = await dbGet(STORAGE_KEY);
+      transactions = val ? normalize(JSON.parse(val)) : [];
+    } catch (e) {
+      transactions = [];
+    }
+    render();
+  }
+
+  async function persist() {
+    try {
+      await dbSet(STORAGE_KEY, JSON.stringify(transactions));
+    } catch (e) {
+      console.error('Save failed', e);
+    }
+  }
+
+  function addTransaction(owedTo) {
+    const date = $('f-date').value || todayStr();
+    const amount = evalExpr($('f-amount').value);
+    const desc = $('f-desc').value.trim();
+    const category = $('f-category').value;
+
+    if (!amount || amount <= 0) { $('f-amount').focus(); return; }
+    if (!desc) { $('f-desc').focus(); return; }
+
+    transactions.push({
+      id: Date.now() + '-' + Math.random().toString(36).slice(2,7),
+      date, desc, category,
+      amount: Math.round(amount * 100) / 100,
+      owedTo: owedTo,
+      type: 'charge'
+    });
+
+    $('f-desc').value = '';
+    $('f-amount').value = '';
+    $('f-desc').focus();
+
+    persist();
+    render();
+  }
+
+  function removeTransaction(id) {
+    transactions = transactions.filter(t => t.id !== id);
+    persist();
+    render();
+  }
+
+  async function clearAll() {
+    if (!confirm('Delete all logged transactions for everyone in this room? This cannot be undone.')) return;
+    transactions = [];
+    try { await dbDelete(STORAGE_KEY); } catch (e) {}
+    render();
+  }
+
+  function computeNet() {
+    let chargesNate = 0, chargesOllie = 0, paymentsNate = 0, paymentsOllie = 0;
+    transactions.forEach(t => {
+      if (t.type === 'payment') {
+        if (t.owedTo === 'nate') paymentsNate += t.amount; else paymentsOllie += t.amount;
+      } else {
+        if (t.owedTo === 'nate') chargesNate += t.amount; else chargesOllie += t.amount;
+      }
+    });
+    const owedNate = chargesNate - paymentsNate;
+    const owedOllie = chargesOllie - paymentsOllie;
+    return { owedNate, owedOllie, net: owedOllie - owedNate };
+  }
+
+  function renderStats() {
+    const { owedNate, owedOllie, net } = computeNet();
+    let netLabel, netVal, netColor;
+    if (net > 0.004) { netLabel = 'Nate owes Ollie'; netVal = fmt(net); netColor = 'var(--hold-in)'; }
+    else if (net < -0.004) { netLabel = 'Ollie owes Nate'; netVal = fmt(net); netColor = 'var(--hold-out)'; }
+    else { netLabel = 'All settled up'; netVal = fmt(0); netColor = 'var(--rope-dark)'; }
+    const cells = [
+      [netLabel, netVal, netColor],
+      ['Owed to Nate', fmt(owedNate), 'var(--hold-out)'],
+      ['Owed to Ollie', fmt(owedOllie), 'var(--hold-in)']
+    ];
+    $('cft-stats').innerHTML = cells.map(([label, val, color]) => `
+      <div style="background:#fff; padding:16px 20px;">
+        <div style="font-size:11px; color:var(--slate); font-family:'IBM Plex Mono',monospace; text-transform:uppercase; letter-spacing:0.5px; margin-bottom:4px;">${label}</div>
+        <div style="font-family:'Space Grotesk',sans-serif; font-weight:700; font-size:22px; color:${color};">${val}</div>
+      </div>
+    `).join('');
+
+    updatePaymentNote();
+  }
+
+  function updatePaymentNote() {
+    const { owedNate, owedOllie } = computeNet();
+    const target = $('p-target').value;
+    const owed = target === 'nate' ? owedNate : owedOllie;
+    const who = target === 'nate' ? 'Nate' : 'Ollie';
+    $('cft-settle-note').textContent = owed > 0.004
+      ? `${who} is currently owed ${fmt(owed)}. Recording a payment lowers this without touching the entries above.`
+      : `Nothing currently owed to ${who}.`;
+  }
+
+  function recordPayment() {
+    const target = $('p-target').value;
+    const amount = evalExpr($('p-amount').value);
+    if (!amount || amount <= 0) { $('p-amount').focus(); return; }
+    const who = target === 'nate' ? 'Nate' : 'Ollie';
+
+    transactions.push({
+      id: Date.now() + '-' + Math.random().toString(36).slice(2,7),
+      date: todayStr(),
+      desc: `Payment towards balance owed to ${who}`,
+      category: 'Payment',
+      amount: Math.round(amount * 100) / 100,
+      owedTo: target,
+      type: 'payment'
+    });
+
+    $('p-amount').value = '';
+    persist();
+    render();
+  }
+
+  function categoryColor(cat) {
+    const map = {
+      Climbing: 'var(--rope)', Competition: 'var(--rope)', Prize: 'var(--carabiner)',
+      Gear: 'var(--slate)', Allowance: 'var(--hold-in)', Travel: 'var(--slate)',
+      Food: 'var(--slate)', School: 'var(--slate)', Other: 'var(--slate)'
+    };
+    return map[cat] || 'var(--slate)';
+  }
+
+  function renderRows() {
+    const sorted = [...transactions].sort((a,b) => (a.date < b.date ? 1 : a.date > b.date ? -1 : 0));
+    $('cft-empty').style.display = sorted.length ? 'none' : 'block';
+    $('cft-rows').style.display = sorted.length ? 'block' : 'none';
+
+    $('cft-rows').innerHTML = sorted.map((t, idx) => {
+      const isPayment = t.type === 'payment';
+      return `
+      <div style="display:flex; align-items:center; gap:12px; padding:11px 14px; background:${isPayment ? '#F1EFE8' : (idx % 2 ? '#fff' : 'var(--chalk)')}; border-bottom:1px solid var(--line); ${isPayment ? 'border-left:3px solid var(--rock);' : ''}">
+        <div style="font-family:'IBM Plex Mono',monospace; font-size:11px; color:var(--slate); width:78px; flex-shrink:0;">${t.date}</div>
+        <div style="width:7px; height:7px; border-radius:50%; background:${isPayment ? 'var(--rock)' : categoryColor(t.category)}; flex-shrink:0;"></div>
+        <div style="flex:1; min-width:0;">
+          <div style="font-size:13px; color:var(--rock); overflow:hidden; text-overflow:ellipsis; white-space:nowrap; ${isPayment ? 'font-style:italic;' : ''}">${escapeHtml(t.desc)}</div>
+          <div style="font-size:11px; color:var(--slate);">${isPayment ? 'Payment · proof of payoff' : t.category}</div>
+        </div>
+        <div style="font-family:'IBM Plex Mono',monospace; font-size:13px; font-weight:600; color:${isPayment ? 'var(--rock)' : (t.owedTo === 'ollie' ? 'var(--hold-in)' : 'var(--hold-out)')}; white-space:nowrap;">
+          ${isPayment ? '&minus;' : ''}${fmt(t.amount)} ${isPayment ? 'off' : 'to'} ${t.owedTo === 'ollie' ? 'Ollie' : 'Nate'}
+        </div>
+        <button aria-label="Delete entry" onclick="window.__cftRemove('${t.id}')" style="background:none; border:none; color:var(--slate); cursor:pointer; font-size:16px; line-height:1; padding:2px 4px;">&times;</button>
+      </div>
+    `;
+    }).join('');
+  }
+
+  function renderCategorySummary() {
+    const order = ['Climbing','Allowance','Gear','Competition','Prize','Travel','Food','School','Other','Payment'];
+    const groups = {};
+    transactions.forEach(t => {
+      if (!groups[t.category]) groups[t.category] = { nate: 0, ollie: 0 };
+      groups[t.category][t.owedTo] += t.amount;
+    });
+    const keys = order.filter(k => groups[k]);
+    if (!keys.length) {
+      $('cft-by-category').innerHTML = `<div style="font-size:13px; color:var(--slate); padding:8px 0;">No data yet</div>`;
+      return;
+    }
+    $('cft-by-category').innerHTML = keys.map(k => {
+      const g = groups[k];
+      return `
+        <div style="display:flex; align-items:center; justify-content:space-between; padding:9px 0; border-bottom:1px solid var(--line);">
+          <span style="font-size:13px; color:var(--rock);">${k}</span>
+          <span style="font-family:'IBM Plex Mono',monospace; font-size:12px;">
+            <span style="color:var(--hold-out);">${fmt(g.nate)} Nate</span>
+            <span style="color:var(--slate); margin:0 4px;">·</span>
+            <span style="color:var(--hold-in);">${fmt(g.ollie)} Ollie</span>
+          </span>
+        </div>
+      `;
+    }).join('');
+  }
+
+  function escapeHtml(s) {
+    const d = document.createElement('div');
+    d.textContent = s;
+    return d.innerHTML;
+  }
+
+  function renderPaymentRows() {
+    const payments = transactions.filter(t => t.type === 'payment')
+      .sort((a,b) => (a.date < b.date ? 1 : a.date > b.date ? -1 : 0));
+    $('cft-payment-empty').style.display = payments.length ? 'none' : 'block';
+    $('cft-payment-rows').style.display = payments.length ? 'block' : 'none';
+
+    $('cft-payment-rows').innerHTML = payments.map((t, idx) => `
+      <div style="display:flex; align-items:center; gap:12px; padding:11px 14px; background:${idx % 2 ? '#fff' : 'var(--chalk)'}; border-bottom:1px solid var(--line);">
+        <div style="font-family:'IBM Plex Mono',monospace; font-size:11px; color:var(--slate); width:78px; flex-shrink:0;">${t.date}</div>
+        <div style="flex:1; min-width:0;">
+          <div style="font-size:13px; color:var(--rock); overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">${escapeHtml(t.desc)}</div>
+        </div>
+        <div style="font-family:'IBM Plex Mono',monospace; font-size:13px; font-weight:600; color:var(--rock); white-space:nowrap;">
+          &minus;${fmt(t.amount)} off ${t.owedTo === 'ollie' ? 'Ollie' : 'Nate'}
+        </div>
+        <button aria-label="Delete entry" onclick="window.__cftRemove('${t.id}')" style="background:none; border:none; color:var(--slate); cursor:pointer; font-size:16px; line-height:1; padding:2px 4px;">&times;</button>
+      </div>
+    `).join('');
+  }
+
+  function render() {
+    renderStats();
+    renderRows();
+    renderPaymentRows();
+    renderCategorySummary();
+  }
+
+  function setView(view) {
+    currentView = view;
+    $('cft-view-log').style.display = view === 'log' ? 'block' : 'none';
+    $('cft-view-payment').style.display = view === 'payment' ? 'block' : 'none';
+    $('cft-view-summary').style.display = view === 'summary' ? 'block' : 'none';
+    $('cft-tab-log').classList.toggle('active', view === 'log');
+    $('cft-tab-payment').classList.toggle('active', view === 'payment');
+    $('cft-tab-summary').classList.toggle('active', view === 'summary');
+  }
+
+  window.__cftRemove = removeTransaction;
+
+  $('f-date').value = todayStr();
+  $('f-nate').addEventListener('click', () => addTransaction('nate'));
+  $('f-ollie').addEventListener('click', () => addTransaction('ollie'));
+  $('cft-clear').addEventListener('click', clearAll);
+  $('p-target').addEventListener('change', updatePaymentNote);
+  $('p-full').addEventListener('click', () => {
+    const { owedNate, owedOllie } = computeNet();
+    const target = $('p-target').value;
+    const owed = target === 'nate' ? owedNate : owedOllie;
+    $('p-amount').value = owed > 0 ? owed.toFixed(2) : '';
+    $('p-amount-preview').textContent = '';
+  });
+  $('p-submit').addEventListener('click', recordPayment);
+  $('cft-tab-log').addEventListener('click', () => setView('log'));
+  $('cft-tab-payment').addEventListener('click', () => setView('payment'));
+  $('cft-tab-summary').addEventListener('click', () => setView('summary'));
+
+  setupCalculator('f-amount', 'f-amount-preview');
+  setupCalculator('p-amount', 'p-amount-preview');
+  buildCalcPopover('f-calc-pop', 'f-amount', 'f-amount-preview');
+  buildCalcPopover('p-calc-pop', 'p-amount', 'p-amount-preview');
+  wireCalcToggle('f-calc-btn', 'f-calc-pop', 'p-calc-pop');
+  wireCalcToggle('p-calc-btn', 'p-calc-pop', 'f-calc-pop');
+
+  async function hashPassword(room, password) {
+    const enc = new TextEncoder();
+    const data = enc.encode('cft-salt::' + room + '::' + password);
+    const buf = await crypto.subtle.digest('SHA-256', data);
+    return Array.from(new Uint8Array(buf)).map(b => b.toString(16).padStart(2, '0')).join('');
+  }
+
+  function sanitizeRoom(raw) {
+    return String(raw || '').trim().replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 40);
+  }
+
+  function enterAppForRoom(room) {
+    currentRoom = room;
+    STORAGE_KEY = 'room-' + room + '-transactions';
+    $('cft-room-badge').style.display = 'flex';
+    $('cft-room-label').textContent = room;
+    $('cft-gate').style.display = 'none';
+    $('cft-app').style.display = 'block';
+  }
+
+  function setGateTab(tab) {
+    $('gate-view-create').style.display = tab === 'create' ? 'block' : 'none';
+    $('gate-view-join').style.display = tab === 'join' ? 'block' : 'none';
+    $('gate-tab-create').classList.toggle('active', tab === 'create');
+    $('gate-tab-join').classList.toggle('active', tab === 'join');
+  }
+
+  async function createRoom() {
+    const room = sanitizeRoom($('create-room').value);
+    const password = $('create-password').value;
+    const confirm = $('create-password-confirm').value;
+    const errorEl = $('create-error');
+    const btn = $('create-submit');
+    errorEl.textContent = '';
+
+    if (!room) { errorEl.textContent = 'Enter a room number.'; return; }
+    if (!password) { errorEl.textContent = 'Choose a password.'; return; }
+    if (password !== confirm) { errorEl.textContent = 'Passwords don\u2019t match.'; return; }
+
+    btn.disabled = true;
+    btn.textContent = 'Creating...';
+
+    if (!firebaseConfigured) {
+      errorEl.textContent = 'This site needs its Firebase config filled in first — see the setup notes in the file.';
+      btn.disabled = false;
+      btn.textContent = 'Create room';
+      return;
+    }
+
+    try {
+      const passKey = 'room-' + room + '-password';
+      let existing = null;
+      try { existing = await dbGet(passKey); } catch (e) { existing = null; }
+
+      if (existing) {
+        errorEl.textContent = 'That room number is already taken — try Join instead, or pick a different number.';
+        return;
+      }
+
+      const hash = await hashPassword(room, password);
+      await dbSet(passKey, hash);
+
+      $('create-password').value = '';
+      $('create-password-confirm').value = '';
+      enterAppForRoom(room);
+      await load();
+    } catch (e) {
+      console.error('Create room failed', e);
+      errorEl.textContent = 'Couldn\u2019t create the room — try again.';
+    } finally {
+      btn.disabled = false;
+      btn.textContent = 'Create room';
+    }
+  }
+
+  async function joinRoom() {
+    const room = sanitizeRoom($('gate-room').value);
+    const password = $('gate-password').value;
+    const errorEl = $('cft-gate-error');
+    const btn = $('gate-submit');
+    errorEl.textContent = '';
+
+    if (!room) { errorEl.textContent = 'Enter a room number.'; return; }
+    if (!password) { errorEl.textContent = 'Enter a password.'; return; }
+
+    btn.disabled = true;
+    btn.textContent = 'Checking...';
+
+    if (!firebaseConfigured) {
+      errorEl.textContent = 'This site needs its Firebase config filled in first — see the setup notes in the file.';
+      btn.disabled = false;
+      btn.textContent = 'Enter room';
+      return;
+    }
+
+    try {
+      const passKey = 'room-' + room + '-password';
+      let existing = null;
+      try { existing = await dbGet(passKey); } catch (e) { existing = null; }
+
+      if (!existing) {
+        errorEl.textContent = 'No room found with that number — check it, or create a new room.';
+        return;
+      }
+
+      const hash = await hashPassword(room, password);
+      if (existing !== hash) {
+        errorEl.textContent = 'Incorrect password for this room.';
+        return;
+      }
+
+      $('gate-password').value = '';
+      enterAppForRoom(room);
+      await load();
+    } catch (e) {
+      console.error('Join room failed', e);
+      errorEl.textContent = 'Couldn\u2019t connect — try again.';
+    } finally {
+      btn.disabled = false;
+      btn.textContent = 'Enter room';
+    }
+  }
+
+  function leaveRoom() {
+    STORAGE_KEY = null;
+    currentRoom = null;
+    transactions = [];
+    $('cft-app').style.display = 'none';
+    $('cft-gate').style.display = 'block';
+    $('cft-room-badge').style.display = 'none';
+    $('gate-room').value = '';
+    $('gate-password').value = '';
+    $('create-room').value = '';
+    $('create-password').value = '';
+    $('create-password-confirm').value = '';
+    $('cft-gate-error').textContent = '';
+    $('create-error').textContent = '';
+    setGateTab('create');
+  }
+
+  $('gate-tab-create').addEventListener('click', () => setGateTab('create'));
+  $('gate-tab-join').addEventListener('click', () => setGateTab('join'));
+  $('create-generate').addEventListener('click', () => {
+    $('create-room').value = String(Math.floor(1000 + Math.random() * 9000));
+  });
+  $('create-submit').addEventListener('click', createRoom);
+  $('create-password-confirm').addEventListener('keydown', (e) => { if (e.key === 'Enter') createRoom(); });
+  $('gate-submit').addEventListener('click', joinRoom);
+  $('gate-room').addEventListener('keydown', (e) => { if (e.key === 'Enter') joinRoom(); });
+  $('gate-password').addEventListener('keydown', (e) => { if (e.key === 'Enter') joinRoom(); });
+  $('cft-leave-room').addEventListener('click', leaveRoom);
+  setGateTab('create');
+  if (!firebaseConfigured) {
+    $('cft-setup-banner').style.display = 'block';
+  }
+
+  setView('log');
+})();
+</script>
+
+</body>
+</html>
